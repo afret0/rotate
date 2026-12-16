@@ -1,0 +1,155 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [gradle.properties]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      exists: ${{ steps.ver.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n 's/^rotateVersion=\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' gradle.properties)
+          if [ -z "$version" ]; then
+            echo "rotateVersion not found in gradle.properties" >&2
+            exit 1
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            exists=true
+          else
+            exists=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+          echo "version=$version exists=$exists"
+
+  verify:
+    needs: detect
+    if: needs.detect.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: ./gradlew :app:lintDebug :app:testDebugUnitTest --console=plain
+
+  android:
+    needs: [detect, verify]
+    if: needs.detect.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VER: ${{ needs.detect.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup release signing
+        env:
+          KS_B64: ${{ secrets.ROTATE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ROTATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "signing secrets not configured" >&2
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > app/rotate-release.keystore
+          printf 'storeFile=rotate-release.keystore\nstorePassword=%s\nkeyPassword=%s\nkeyAlias=rotate\n' "$KS_PASS" "$KS_PASS" > key.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: ./gradlew :app:assembleRelease --console=plain
+      - run: mv app/build/outputs/apk/release/app-release.apk "rotate_$VER.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: rotate_${{ env.VER }}.apk
+          retention-days: 1
+          if-no-files-found: error
+      - name: Upload to WebDAV mirror first
+        env:
+          WD_URL: ${{ secrets.ROTATE_WEBDAV_URL }}
+          WD_USER: ${{ secrets.ROTATE_WEBDAV_USER }}
+          WD_PASS: ${{ secrets.ROTATE_WEBDAV_PASS }}
+        run: |
+          if [ -z "$WD_URL" ] || [ -z "$WD_USER" ] || [ -z "$WD_PASS" ]; then
+            echo "webdav secrets not configured, skip mirror upload"
+            exit 0
+          fi
+          f="rotate_${VER}.apk"
+          base="${WD_URL%/}/updates/rotate"
+          curl -fsS -m 60 -u "$WD_USER:$WD_PASS" -X MKCOL "$base/$VER/" || true
+          curl -fsS -m 300 --speed-time 60 --speed-limit 10240 --retry 2 --retry-all-errors --retry-delay 5 -u "$WD_USER:$WD_PASS" -T "$f" "$base/$VER/$f"
+          sha256sum "$f" | awk '{print $1}' > "$f.sha256"
+          curl -fsS -m 60 -u "$WD_USER:$WD_PASS" -T "$f.sha256" "$base/$VER/$f.sha256"
+
+  release:
+    needs: [detect, verify, android]
+    if: needs.detect.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VER: ${{ needs.detect.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WD_URL: ${{ secrets.ROTATE_WEBDAV_URL }}
+      WD_USER: ${{ secrets.ROTATE_WEBDAV_USER }}
+      WD_PASS: ${{ secrets.ROTATE_WEBDAV_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release
+        run: |
+          sha256sum "dist/rotate_$VER.apk" | awk '{print $1}' > "dist/rotate_$VER.apk.sha256"
+          gh release create "v$VER" dist/* --target "$GITHUB_SHA" --title "rotate v$VER" --generate-notes
+      - name: Prune GitHub releases to latest 3
+        run: |
+          gh release list --limit 200 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[3:] | .[].tagName' |
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            gh release delete "$tag" --yes --cleanup-tag
+          done
+      - name: Prune WebDAV mirror to latest 3
+        run: |
+          if [ -z "$WD_URL" ] || [ -z "$WD_USER" ] || [ -z "$WD_PASS" ]; then
+            echo "webdav secrets not configured, skip mirror prune"
+            exit 0
+          fi
+          base="${WD_URL%/}/updates/rotate"
+          curl -fsS -m 30 "$base/?json" -o /tmp/mirror.json
+          python3 - <<'EOF'
+          import json, os, re, subprocess
+          data = json.load(open('/tmp/mirror.json'))
+          vers = [p['name'] for p in data.get('paths', [])
+                  if p.get('path_type') == 'Dir' and re.fullmatch(r'\d+\.\d+\.\d+', p.get('name', ''))]
+          vers.sort(key=lambda v: tuple(int(x) for x in v.split('.')), reverse=True)
+          base = os.environ['WD_URL'].rstrip('/') + '/updates/rotate'
+          auth = os.environ['WD_USER'] + ':' + os.environ['WD_PASS']
+          for v in vers[3:]:
+              subprocess.run(['curl', '-fsS', '-m', '60', '-u', auth, '-X', 'DELETE', f'{base}/{v}/'], check=True)
+              print(f'pruned mirror version {v}')
+          print(f'kept mirror versions: {vers[:3]}')
+          EOF

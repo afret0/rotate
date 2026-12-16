@@ -1,0 +1,46 @@
+package com.afreto.rotate
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class RotationLogicTest {
+    @Test
+    fun cycleOrder() {
+        assertEquals(RotationMode.LANDSCAPE, RotationLogic.nextMode(RotationMode.AUTO))
+        assertEquals(RotationMode.PORTRAIT, RotationLogic.nextMode(RotationMode.LANDSCAPE))
+        assertEquals(RotationMode.AUTO, RotationLogic.nextMode(RotationMode.PORTRAIT))
+    }
+
+    @Test
+    fun autoWinsOverUserRotation() {
+        for (rotation in 0..3) {
+            assertEquals(RotationMode.AUTO, RotationLogic.modeFromSystem(true, rotation))
+        }
+    }
+
+    @Test
+    fun lockedRotationFamilies() {
+        assertEquals(RotationMode.LANDSCAPE, RotationLogic.modeFromSystem(false, 0))
+        assertEquals(RotationMode.LANDSCAPE, RotationLogic.modeFromSystem(false, 8))
+        assertEquals(RotationMode.PORTRAIT, RotationLogic.modeFromSystem(false, 1))
+        assertEquals(RotationMode.PORTRAIT, RotationLogic.modeFromSystem(false, 9))
+    }
+
+    @Test
+    fun targetRotationUsesPrefs() {
+        val prefs = DirectionPrefs(8, 9)
+        assertNull(RotationLogic.targetRotation(RotationMode.AUTO, prefs))
+        assertEquals(8, RotationLogic.targetRotation(RotationMode.LANDSCAPE, prefs))
+        assertEquals(9, RotationLogic.targetRotation(RotationMode.PORTRAIT, prefs))
+    }
+
+    @Test
+    fun defaultDirections() {
+        assertEquals(0, DirectionPrefs.DEFAULT.landscape)
+        assertEquals(1, DirectionPrefs.DEFAULT.portrait)
+        assertNull(RotationLogic.targetRotation(RotationMode.AUTO, DirectionPrefs.DEFAULT))
+        assertEquals(0, RotationLogic.targetRotation(RotationMode.LANDSCAPE, DirectionPrefs.DEFAULT))
+        assertEquals(1, RotationLogic.targetRotation(RotationMode.PORTRAIT, DirectionPrefs.DEFAULT))
+    }
+}

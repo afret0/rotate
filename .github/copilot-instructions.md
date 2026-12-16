@@ -1,0 +1,38 @@
+# rotate 项目 instructions
+
+安卓原生（Kotlin + 原生 Views）旋转方向工具：控制中心磁贴三态循环 自动→横屏→竖屏，app 内直选与方向/外观设置。**开发规范、UI 样式、交付习惯全按 Flutter 应用族全局规矩**（暗色默认双主题 token、柔光背景、像素 logo、设置页卡片、应用内静默更新）；本文件只写本仓库特有的命令、契约与授权。
+
+## 项目级收尾授权（用户 2026-12-16 确认，优先于全局逐次确认铁律）
+
+代码改动任务收尾**自动**执行，无需逐次确认：bump 版本 → verify（lint+单测）→ commit+push → CI 发版 → 版本化 apk 拷到 `~/Downloads/rotate_<ver>.apk`。纯文档/instructions 改动只 commit+push。首版 1.0.0。
+
+## 构建与验证
+
+```bash
+export JAVA_HOME=$HOME/Library/Java/JavaVirtualMachines/corretto-21.0.3/Contents/Home
+./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleRelease --console=plain
+```
+
+- Gradle 9.3.1 wrapper + AGP 9.1.0 + Kotlin 2.4.0（rssReader 同款缓存）；`android.builtInKotlin=false`/`android.newDsl=false` 必须保留。
+- Gradle 9 的 settings 脚本**没有 `allprojects`**，仓库声明用 `dependencyResolutionManagement`（曾因此编译失败）。
+- 海外依赖走 Clash：`~/.gradle/gradle.properties` 已配 systemProp 代理（127.0.0.1:1087，nonProxyHosts 含 kekeyuyin/aliyuncs）；shell env 代理对 Gradle daemon 无效，别删该文件。
+- apk 签名验证用 `apksigner verify --print-certs`（build-tools/36.0.0）；`keytool -printcert -jarfile` 对 v2/v3 签名报「不是已签名的 jar」是误报。
+- 版本号唯一真源 `gradle.properties` 的 `rotateVersion`；versionCode = major*10000+minor*100+patch。CI 由该文件变更触发。
+
+## 签名与发布契约
+
+- 正式 keystore：`~/.config/rotate-release/rotate-release.keystore`（alias rotate），密码同目录 `keystore-password.txt`；本地 `key.properties` 已 gitignore。CI secrets：`ROTATE_KEYSTORE_BASE64`/`ROTATE_KEY_PASSWORD`/`ROTATE_WEBDAV_URL`（webdav 根，不含 /updates）/`ROTATE_WEBDAV_USER`/`ROTATE_WEBDAV_PASS`，经 gh 注入不回显。
+- 发布顺序：**WebDAV 先传 → GitHub release**；双端各只留最新 3 版（CI prune）。
+- 镜像布局：`https://webdav.kekeyuyin.com/updates/rotate/<ver>/rotate_<ver>.apk` + 同名 `.sha256` sidecar（dufs `?json` 列举，匿名可读已验证；写需鉴权）。
+- 应用内更新（`update_checker.kt`/`update_repository.kt`/`update_flow.kt`）：镜像优先、GitHub 兜底；apk 必须带 sha256 sidecar 才认；静默下载（8s connect/30s read）校验 sha256 后才弹安装框；跳过=记版本+删包；30min 复查；FileProvider 安装，禁 DownloadManager。
+
+## 旋转契约
+
+- 系统真源：`Settings.System.ACCELEROMETER_ROTATION`（1=自动）+ `USER_ROTATION`；app 不另存模式，每次从系统读。
+- 方向族：横={0,8}、竖={1,9}；默认 横=0 竖=1（用户确认），反向可设。锁定先写 USER_ROTATION 再关自动。
+- 需 `WRITE_SETTINGS` 特殊授权：未授权磁贴 STATE_UNAVAILABLE+「去授权」，点击拉 MainActivity 授权卡。
+- 磁贴 `startActivityAndCollapse`：API≥34 必须 PendingIntent 重载；<34 走 Intent 重载并 `@Suppress("StartActivityAndCollapseDeprecated")`（lint 把它当 Error）。
+
+## logo
+
+源图 `assets/logo_source.png`（1254×1254，候选 A 青绿框斜平板，用户定稿）；`tool/draw_logo.py` 可重绘源图，`tool/gen_icons.py` 全 NEAREST 生成 mipmap 五档 + `assets/logo.png`（512 r113）。用 `~/.copilot/tools/mongoenv/bin/python`（含 Pillow）。

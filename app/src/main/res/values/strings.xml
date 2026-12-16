@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">rotate</string>
+    <string name="mode_auto">自动</string>
+    <string name="mode_landscape">横屏</string>
+    <string name="mode_portrait">竖屏</string>
+    <string name="tile_grant_hint">去授权</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_up_to_date">已是最新版本</string>
+    <string name="update_check_failed">检查更新失败</string>
+    <string name="update_download_failed">下载更新失败</string>
+    <string name="update_found_title">发现新版本 v%1$s</string>
+    <string name="update_found_message">已下载完成（%1$.1f MB），是否立即安装？</string>
+    <string name="update_install">安装</string>
+    <string name="update_skip">跳过此版本</string>
+    <string name="app_subtitle">旋转方向控制</string>
+    <string name="permission_title">需要「修改系统设置」授权</string>
+    <string name="permission_message">未授权时无法切换旋转方向，磁贴会显示「去授权」。点击下方按钮，在系统页面允许 rotate 修改系统设置。</string>
+    <string name="permission_grant">去授权</string>
+    <string name="permission_needed">请先授权「修改系统设置」</string>
+    <string name="section_current">当前模式</string>
+    <string name="mode_hint">磁贴循环：自动 → 横屏 → 竖屏</string>
+    <string name="section_directions">方向设置</string>
+    <string name="direction_landscape">横屏方向</string>
+    <string name="direction_portrait">竖屏方向</string>
+    <string name="dir_landscape_normal">标准横屏</string>
+    <string name="dir_landscape_reverse">反向横屏</string>
+    <string name="dir_portrait_normal">标准竖屏</string>
+    <string name="dir_portrait_reverse">反向竖屏</string>
+    <string name="section_theme">外观</string>
+    <string name="theme_dark">暗色</string>
+    <string name="theme_light">亮色</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="section_about">关于</string>
+    <string name="update_check">检查更新</string>
+</resources>

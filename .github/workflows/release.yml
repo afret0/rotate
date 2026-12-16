@@ -88,6 +88,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Upload to WebDAV mirror first
+        continue-on-error: true
         env:
           WD_URL: ${{ secrets.ROTATE_WEBDAV_URL }}
           WD_USER: ${{ secrets.ROTATE_WEBDAV_USER }}

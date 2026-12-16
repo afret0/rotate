@@ -22,6 +22,7 @@ export JAVA_HOME=$HOME/Library/Java/JavaVirtualMachines/corretto-21.0.3/Contents
 ## 签名与发布契约
 
 - 正式 keystore：`~/.config/rotate-release/rotate-release.keystore`（alias rotate），密码同目录 `keystore-password.txt`；本地 `key.properties` 已 gitignore。CI secrets：`ROTATE_KEYSTORE_BASE64`/`ROTATE_KEY_PASSWORD`/`ROTATE_WEBDAV_URL`（webdav 根，不含 /updates）/`ROTATE_WEBDAV_USER`/`ROTATE_WEBDAV_PASS`，经 gh 注入不回显。
+- `~/.config/webdav/webdav.env` 含空行：取值必须 `grep -v '^$'` 后按 1=url 2=user 3=pass（曾按裸行号取到空 user，CI 镜像步静默跳过）。
 - 发布顺序：**WebDAV 先传 → GitHub release**；双端各只留最新 3 版（CI prune）。
 - 镜像布局：`https://webdav.kekeyuyin.com/updates/rotate/<ver>/rotate_<ver>.apk` + 同名 `.sha256` sidecar（dufs `?json` 列举，匿名可读已验证；写需鉴权）。
 - 应用内更新（`update_checker.kt`/`update_repository.kt`/`update_flow.kt`）：镜像优先、GitHub 兜底；apk 必须带 sha256 sidecar 才认；静默下载（8s connect/30s read）校验 sha256 后才弹安装框；跳过=记版本+删包；30min 复查；FileProvider 安装，禁 DownloadManager。

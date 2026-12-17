@@ -22,7 +22,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 
 ## 签名与发布契约
 
-- 正式 keystore 只存 CI secrets（本机 2026-12-17 实测无 `~/.config/rotate-release/`）：缺 `key.properties` 时 assembleRelease 回退 **debug 签名**，本地包不可交付；交付一律 `gh release download` 取 CI 正式签名包。CI secrets：`ROTATE_KEYSTORE_BASE64`/`ROTATE_KEY_PASSWORD`/`ROTATE_WEBDAV_URL`（webdav 根，不含 /updates）/`ROTATE_WEBDAV_USER`/`ROTATE_WEBDAV_PASS`，经 gh 注入不回显。
+- 正式 keystore 可能只存 CI secrets（部分机器无 `~/.config/rotate-release/`，2026-12-17 实测）：缺 `key.properties` 时 assembleRelease 回退 **debug 签名**，本地包不可交付；交付一律 `gh release download` 取 CI 正式签名包。CI secrets：`ROTATE_KEYSTORE_BASE64`/`ROTATE_KEY_PASSWORD`/`ROTATE_WEBDAV_URL`（webdav 根，不含 /updates）/`ROTATE_WEBDAV_USER`/`ROTATE_WEBDAV_PASS`，经 gh 注入不回显。
 - `~/.config/webdav/webdav.env` 含空行：取值必须 `grep -v '^$'` 后按 1=url 2=user 3=pass（曾按裸行号取到空 user，CI 镜像步静默跳过）。
 - 发布顺序：**WebDAV 先传 → GitHub release**；双端各只留最新 3 版（CI prune）。
 - 镜像布局：`https://webdav.kekeyuyin.com/updates/rotate/<ver>/rotate_<ver>.apk` + 同名 `.sha256` sidecar（dufs `?json` 列举，匿名可读已验证；写需鉴权）。
@@ -35,6 +35,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 - 双磁贴（用户 2026-12-17 确认）：循环磁贴只横↔竖，自动态首按锁横屏；翻转磁贴把当前族标准↔反向（xor 8）并同步写方向设置，自动态 STATE_UNAVAILABLE「锁定后可用」；自动仅 app 内可选。
 - 需 `WRITE_SETTINGS` 特殊授权：未授权磁贴 STATE_UNAVAILABLE+「去授权」，点击拉 MainActivity 授权卡。
 - 磁贴 `startActivityAndCollapse`：API≥34 必须 PendingIntent 重载；<34 走 Intent 重载并 `@Suppress("StartActivityAndCollapseDeprecated")`（lint 把它当 Error）。
+- 强制全局锁定（1.2.0，opt-in 默认关）：夸克等播放器全屏用 `setRequestedOrientation` 请求传感器旋转，**绕过系统旋转锁定**，普通权限拦不住。`force_lock.kt` 经 `IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess` 以 shell 身份跑 `wm set-ignore-orientation-request true/false`（`Shizuku.newProcess` 在 api 13.1.5 是 private，别用；aidl 类经 api 传递依赖可直接编译）：锁定→true、自动→false；onResume（10s 节流）与两磁贴点击后重应用；系统侧 flag 重启即失，Shizuku 就绪后重下发。依赖 `dev.rikka.shizuku:api/provider:13.1.5` + manifest ShizukuProvider（`${applicationId}.shizuku`）。
 
 ## logo
 

@@ -24,6 +24,7 @@ class RotateTileService : TileService() {
         }
         val mode = RotationLogic.nextTileMode(controller.currentMode())
         controller.apply(mode, PrefsStore(this).directions())
+        ForceLock.reapplyAsync(this)
         Log.i(TAG, "done, 磁贴切换, mode: $mode")
         refresh()
     }

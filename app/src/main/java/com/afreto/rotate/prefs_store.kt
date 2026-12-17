@@ -25,6 +25,12 @@ class PrefsStore(context: Context) {
         sp.edit().putString(KEY_THEME, value).apply()
     }
 
+    fun forceLock(): Boolean = sp.getBoolean(KEY_FORCE_LOCK, false)
+
+    fun setForceLock(value: Boolean) {
+        sp.edit().putBoolean(KEY_FORCE_LOCK, value).apply()
+    }
+
     fun skippedVersion(): String? = sp.getString(KEY_SKIPPED, null)
 
     fun setSkippedVersion(value: String) {
@@ -50,6 +56,7 @@ class PrefsStore(context: Context) {
         private const val KEY_LANDSCAPE = "landscape"
         private const val KEY_PORTRAIT = "portrait"
         private const val KEY_THEME = "theme"
+        private const val KEY_FORCE_LOCK = "force_lock"
         private const val KEY_SKIPPED = "update_skipped"
         private const val KEY_PROMPTED = "update_prompted"
         private const val KEY_LAST_CHECK = "update_last_check"

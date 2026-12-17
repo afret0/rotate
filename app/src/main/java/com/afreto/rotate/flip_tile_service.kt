@@ -39,6 +39,7 @@ class FlipTileService : TileService() {
             value
         }
         controller.apply(mode, prefs.directions())
+        ForceLock.reapplyAsync(this)
         Log.i(TAG, "done, 翻转磁贴翻转, mode: $mode, target: $target")
         refresh()
     }

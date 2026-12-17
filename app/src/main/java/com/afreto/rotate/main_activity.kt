@@ -1,8 +1,10 @@
 package com.afreto.rotate
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.TypedValue
@@ -14,6 +16,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import rikka.shizuku.Shizuku
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private lateinit var prefs: PrefsStore
@@ -25,6 +29,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var segLandscape: LinearLayout
     private lateinit var segPortrait: LinearLayout
     private lateinit var segTheme: LinearLayout
+    private lateinit var forceStatus: TextView
+    private lateinit var forceButton: TextView
+    private lateinit var forceOpenButton: TextView
+    private val forceExecutor = Executors.newSingleThreadExecutor()
+    private var lastForceAutoAt = 0L
+    private val forcePermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == ForceLock.PERMISSION_REQUEST_CODE && grantResult == PackageManager.PERMISSION_GRANTED) {
+            applyCurrentForce()
+        } else {
+            runOnUiThread { refresh() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = PrefsStore(this)
@@ -42,6 +58,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.version_text).text = "v${BuildConfig.VERSION_NAME}"
         findViewById<View>(R.id.btn_grant).setOnClickListener { openGrant() }
         findViewById<View>(R.id.btn_check_update).setOnClickListener { updateFlow.check(manual = true) }
+        forceStatus = findViewById(R.id.force_status)
+        forceButton = findViewById(R.id.btn_force)
+        forceOpenButton = findViewById(R.id.btn_force_open)
+        forceButton.setOnClickListener { onForceToggle() }
+        forceOpenButton.setOnClickListener { onForceOpen() }
+        ForceLock.addPermissionListener(forcePermissionListener)
         buildModeSegment()
         buildDirectionSegments()
         buildThemeSegment()
@@ -54,6 +76,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        ForceLock.removePermissionListener(forcePermissionListener)
+        forceExecutor.shutdown()
         updateFlow.shutdown()
         super.onDestroy()
     }
@@ -84,6 +108,88 @@ class MainActivity : AppCompatActivity() {
         selectSegment(segLandscape, if (dirs.landscape == 8) 1 else 0)
         selectSegment(segPortrait, if (dirs.portrait == 9) 1 else 0)
         selectSegment(segTheme, themeIndex(prefs.theme()))
+        refreshForceCard()
+        maybeAutoReapplyForce()
+    }
+
+    private fun refreshForceCard() {
+        val enabled = prefs.forceLock()
+        val ready = ForceLock.isReady()
+        forceStatus.setText(when {
+            !enabled -> R.string.force_status_off
+            Build.VERSION.SDK_INT < 32 -> R.string.force_status_unsupported
+            !ForceLock.ping() -> R.string.force_status_no_shizuku
+            !ForceLock.permissionGranted() -> R.string.force_status_no_permission
+            else -> R.string.force_status_on
+        })
+        forceButton.setText(if (enabled) R.string.force_disable else R.string.force_enable)
+        forceButton.setBackgroundResource(if (enabled) R.drawable.bg_btn_ghost else R.drawable.bg_btn_brand)
+        forceButton.setTextColor(ContextCompat.getColor(this, if (enabled) R.color.brand else R.color.on_brand))
+        if (enabled && !ready && Build.VERSION.SDK_INT >= 32) {
+            forceOpenButton.visibility = View.VISIBLE
+            forceOpenButton.setText(if (ForceLock.ping()) R.string.force_grant else R.string.force_open_shizuku)
+        } else {
+            forceOpenButton.visibility = View.GONE
+        }
+    }
+
+    private fun onForceToggle() {
+        if (prefs.forceLock()) {
+            prefs.setForceLock(false)
+            forceExecutor.execute {
+                val ok = ForceLock.apply(this, false)
+                if (!ok) {
+                    runOnUiThread { toast(getString(R.string.force_disable_failed)) }
+                }
+            }
+            refresh()
+            return
+        }
+        prefs.setForceLock(true)
+        if (!ForceLock.ping()) {
+            if (!ForceLock.openShizukuOrStore(this)) {
+                toast(getString(R.string.force_install_hint))
+            }
+            refresh()
+            return
+        }
+        if (!ForceLock.permissionGranted()) {
+            ForceLock.requestPermission(this)
+            refresh()
+            return
+        }
+        applyCurrentForce()
+    }
+
+    private fun onForceOpen() {
+        if (!ForceLock.ping()) {
+            if (!ForceLock.openShizukuOrStore(this)) {
+                toast(getString(R.string.force_install_hint))
+            }
+            return
+        }
+        ForceLock.requestPermission(this)
+    }
+
+    private fun applyCurrentForce() {
+        lastForceAutoAt = System.currentTimeMillis()
+        val ignore = controller.currentMode() != RotationMode.AUTO
+        forceExecutor.execute {
+            ForceLock.apply(this, ignore)
+            runOnUiThread { refresh() }
+        }
+    }
+
+    private fun maybeAutoReapplyForce() {
+        if (!prefs.forceLock() || !ForceLock.isReady()) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastForceAutoAt < FORCE_REAPPLY_INTERVAL_MS) {
+            return
+        }
+        lastForceAutoAt = now
+        applyCurrentForce()
     }
 
     private fun buildModeSegment() {
@@ -180,5 +286,9 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int {
         return TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
+    }
+
+    companion object {
+        private const val FORCE_REAPPLY_INTERVAL_MS = 10_000L
     }
 }

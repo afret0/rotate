@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var forceStatus: TextView
     private lateinit var forceButton: TextView
     private lateinit var forceOpenButton: TextView
+    private lateinit var updateStatus: TextView
     private val forceExecutor = Executors.newSingleThreadExecutor()
     private var lastForceAutoAt = 0L
     private val forcePermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -56,6 +57,12 @@ class MainActivity : AppCompatActivity() {
         segPortrait = findViewById(R.id.seg_portrait)
         segTheme = findViewById(R.id.seg_theme)
         findViewById<TextView>(R.id.version_text).text = "v${BuildConfig.VERSION_NAME}"
+        updateStatus = findViewById(R.id.update_status)
+        updateFlow.onStatus = { text, isError ->
+            updateStatus.text = text
+            updateStatus.visibility = View.VISIBLE
+            updateStatus.setTextColor(ContextCompat.getColor(this, if (isError) R.color.warn else R.color.text_secondary))
+        }
         findViewById<View>(R.id.btn_grant).setOnClickListener { openGrant() }
         findViewById<View>(R.id.btn_check_update).setOnClickListener { updateFlow.check(manual = true) }
         forceStatus = findViewById(R.id.force_status)

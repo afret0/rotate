@@ -26,7 +26,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 - `~/.config/webdav/webdav.env` 含空行：取值必须 `grep -v '^$'` 后按 1=url 2=user 3=pass（曾按裸行号取到空 user，CI 镜像步静默跳过）。
 - 发布顺序：**WebDAV 先传 → GitHub release**；双端各只留最新 3 版（CI prune）。`gh release create --generate-notes` 会偶发 HTTP 500（2026-12-17 连续两次实测）：workflow 已内置降级 plain `--notes` + 15s 重试 + 部分创建改 `gh release upload --clobber`；本机 gh token 无 workflow scope，`--target <sha>` 建 tag 会被拒 → 先 `git push origin v<ver>` 再对已有 tag 建 release。仍失败就 `gh run rerun <id> --failed`。
 - 镜像布局：`https://webdav.kekeyuyin.com/updates/rotate/<ver>/rotate_<ver>.apk` + 同名 `.sha256` sidecar（dufs `?json` 列举，匿名可读已验证；写需鉴权）。
-- 应用内更新（`update_checker.kt`/`update_repository.kt`/`update_flow.kt`）：镜像优先、GitHub 兜底；apk 必须带 sha256 sidecar 才认；静默下载（8s connect/30s read）校验 sha256 后才弹安装框；跳过=记版本+删包；30min 复查；FileProvider 安装，禁 DownloadManager。
+- 应用内更新（`update_checker.kt`/`update_repository.kt`/`update_flow.kt`）：镜像优先、GitHub 兜底；apk 必须带 sha256 sidecar 才认；静默下载（8s connect/30s read）校验 sha256 后才弹安装框；跳过=记版本+删包；30min 复查；FileProvider 安装，禁 DownloadManager。**手动检查的进度/结果/失败原因走关于卡片内状态文案，不依赖 toast**（HyperOS 可能吞 toast，2026-12-18 用户报「检查更新没反应」）；`promptedVersion` 只在安装框真正弹出时记录，页面销毁不记（否则自动复查永不再弹）。
 
 ## 旋转契约
 

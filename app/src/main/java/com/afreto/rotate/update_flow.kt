@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -12,9 +11,17 @@ import java.io.File
 import java.util.concurrent.Executors
 
 class UpdateFlow(private val activity: AppCompatActivity, private val prefs: PrefsStore) {
+    var onStatus: ((text: String, isError: Boolean) -> Unit)? = null
+
     private val repo = UpdateRepository(activity)
     private val executor = Executors.newSingleThreadExecutor()
+
+    @Volatile
     private var running = false
+
+    @Volatile
+    private var phase = ""
+    private var lastProgressPostAt = 0L
 
     fun shutdown() {
         executor.shutdown()
@@ -31,61 +38,95 @@ class UpdateFlow(private val activity: AppCompatActivity, private val prefs: Pre
     fun check(manual: Boolean) {
         if (running) {
             if (manual) {
-                toast(activity.getString(R.string.update_checking))
+                postStatus(phase, false)
             }
             return
         }
         running = true
+        phase = activity.getString(R.string.update_checking)
+        if (manual) {
+            postStatus(phase, false)
+        }
         prefs.setLastCheckAt(System.currentTimeMillis())
         executor.execute {
-            val release = repo.fetchLatest()
-            val current = BuildConfig.VERSION_NAME
-            if (release == null) {
-                finish(manual, activity.getString(R.string.update_check_failed))
-                return@execute
-            }
-            if (!UpdateChecker.shouldUpdate(current, release.version, prefs.skippedVersion())) {
-                finish(manual, activity.getString(R.string.update_up_to_date))
-                return@execute
-            }
-            val asset = release.apk()
-            if (asset == null) {
-                finish(manual, activity.getString(R.string.update_check_failed))
-                return@execute
-            }
-            val sha = repo.fetchSha256(asset)
-            if (sha == null) {
-                finish(manual, activity.getString(R.string.update_check_failed))
-                return@execute
-            }
-            val file = repo.download(asset, sha)
-            if (file == null) {
-                finish(manual, activity.getString(R.string.update_download_failed))
-                return@execute
-            }
-            activity.runOnUiThread {
+            try {
+                runCheck(manual)
+            } catch (e: Exception) {
+                Log.e(TAG, "fail, 更新流程异常, err: ${e.message}")
+                finish(manual, activity.getString(R.string.update_failed_reason, e.message ?: e.javaClass.simpleName), true)
+            } finally {
                 running = false
-                if (!manual && prefs.promptedVersion() == release.version) {
-                    return@runOnUiThread
-                }
-                prefs.setPromptedVersion(release.version)
-                showInstallDialog(release.version, file)
             }
         }
     }
 
-    private fun finish(manual: Boolean, message: String) {
-        activity.runOnUiThread {
-            running = false
-            if (manual) {
-                toast(message)
-            }
-        }
-    }
-
-    private fun showInstallDialog(version: String, file: File) {
-        if (activity.isFinishing || activity.isDestroyed) {
+    private fun runCheck(manual: Boolean) {
+        val release = repo.fetchLatest()
+        val current = BuildConfig.VERSION_NAME
+        if (release == null) {
+            finish(manual, activity.getString(R.string.update_failed_reason, repo.lastError ?: "unknown"), true)
             return
+        }
+        if (!UpdateChecker.shouldUpdate(current, release.version, prefs.skippedVersion())) {
+            finish(manual, activity.getString(R.string.update_up_to_date_version, current), false)
+            return
+        }
+        val asset = release.apk()
+        if (asset == null) {
+            finish(manual, activity.getString(R.string.update_failed_reason, "no apk asset"), true)
+            return
+        }
+        val sha = repo.fetchSha256(asset)
+        if (sha == null) {
+            finish(manual, activity.getString(R.string.update_failed_reason, repo.lastError ?: "sha256"), true)
+            return
+        }
+        lastProgressPostAt = 0L
+        val file = repo.download(asset, sha) { downloaded ->
+            if (!manual) {
+                return@download
+            }
+            val now = System.currentTimeMillis()
+            if (now - lastProgressPostAt < PROGRESS_POST_INTERVAL_MS) {
+                return@download
+            }
+            lastProgressPostAt = now
+            val percent = if (asset.size > 0) (downloaded * 100 / asset.size).toInt().coerceIn(0, 100) else 0
+            phase = activity.getString(R.string.update_downloading, percent)
+            postStatus(phase, false)
+        }
+        if (file == null) {
+            finish(manual, activity.getString(R.string.update_failed_reason, repo.lastError ?: "download"), true)
+            return
+        }
+        activity.runOnUiThread {
+            if (!manual && prefs.promptedVersion() == release.version) {
+                return@runOnUiThread
+            }
+            if (showInstallDialog(release.version, file)) {
+                prefs.setPromptedVersion(release.version)
+                if (manual) {
+                    postStatus(activity.getString(R.string.update_downloaded, release.version), false)
+                }
+            }
+        }
+    }
+
+    private fun finish(manual: Boolean, message: String, isError: Boolean) {
+        if (manual) {
+            postStatus(message, isError)
+        }
+    }
+
+    private fun postStatus(text: String, isError: Boolean) {
+        val listener = onStatus ?: return
+        activity.runOnUiThread { listener(text, isError) }
+    }
+
+    private fun showInstallDialog(version: String, file: File): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) {
+            Log.i(TAG, "skip, 页面已销毁不弹安装框, version: $version")
+            return false
         }
         val sizeMb = file.length() / 1024.0 / 1024.0
         AlertDialog.Builder(activity)
@@ -98,6 +139,7 @@ class UpdateFlow(private val activity: AppCompatActivity, private val prefs: Pre
             }
             .setCancelable(true)
             .show()
+        return true
     }
 
     private fun install(file: File) {
@@ -116,12 +158,9 @@ class UpdateFlow(private val activity: AppCompatActivity, private val prefs: Pre
         activity.startActivity(intent)
     }
 
-    private fun toast(message: String) {
-        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
-    }
-
     companion object {
         private const val TAG = "rotate"
         private const val CHECK_INTERVAL_MS = 30 * 60 * 1000L
+        private const val PROGRESS_POST_INTERVAL_MS = 250L
     }
 }

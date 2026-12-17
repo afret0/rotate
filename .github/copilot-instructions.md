@@ -36,6 +36,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 - 需 `WRITE_SETTINGS` 特殊授权：未授权磁贴 STATE_UNAVAILABLE+「去授权」，点击拉 MainActivity 授权卡。
 - 磁贴 `startActivityAndCollapse`：API≥34 必须 PendingIntent 重载；<34 走 Intent 重载并 `@Suppress("StartActivityAndCollapseDeprecated")`（lint 把它当 Error）。
 - 强制全局锁定（1.2.0，opt-in 默认关）：夸克等播放器全屏用 `setRequestedOrientation` 请求传感器旋转，**绕过系统旋转锁定**，普通权限拦不住。`force_lock.kt` 经 `IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess` 以 shell 身份跑 `wm set-ignore-orientation-request true/false`（`Shizuku.newProcess` 在 api 13.1.5 是 private，别用；aidl 类经 api 传递依赖可直接编译）：锁定→true、自动→false；onResume（10s 节流）与两磁贴点击后重应用；系统侧 flag 重启即失，Shizuku 就绪后重下发。依赖 `dev.rikka.shizuku:api/provider:13.1.5` + manifest ShizukuProvider（`${applicationId}.shizuku`）。
+- 免 Shizuku 按 app 治自转（2026-12-18 用户「不用 Shizuku 自己治夸克」）：compat 开关 `OVERRIDE_ANY_ORIENTATION_TO_USER`=310816437（AOSP ActivityInfo @Overridable），`adb shell am compat enable 310816437 com.quark.browser` 后该 app 强制跟随用户旋转设置（含锁定），一次性、重启不丢、需 force-stop 生效；`tool/fix_quark_rotation.sh [enable|disable]` 一键执行。
 
 ## logo
 

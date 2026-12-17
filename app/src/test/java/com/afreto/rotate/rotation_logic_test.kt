@@ -13,6 +13,21 @@ class RotationLogicTest {
     }
 
     @Test
+    fun tileCycleSkipsAuto() {
+        assertEquals(RotationMode.PORTRAIT, RotationLogic.nextTileMode(RotationMode.LANDSCAPE))
+        assertEquals(RotationMode.LANDSCAPE, RotationLogic.nextTileMode(RotationMode.PORTRAIT))
+        assertEquals(RotationMode.LANDSCAPE, RotationLogic.nextTileMode(RotationMode.AUTO))
+    }
+
+    @Test
+    fun flippedStaysInFamily() {
+        assertEquals(8, RotationLogic.flipped(0))
+        assertEquals(0, RotationLogic.flipped(8))
+        assertEquals(9, RotationLogic.flipped(1))
+        assertEquals(1, RotationLogic.flipped(9))
+    }
+
+    @Test
     fun autoWinsOverUserRotation() {
         for (rotation in 0..3) {
             assertEquals(RotationMode.AUTO, RotationLogic.modeFromSystem(true, rotation))

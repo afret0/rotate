@@ -19,6 +19,15 @@ object RotationLogic {
         }
     }
 
+    fun nextTileMode(current: RotationMode): RotationMode {
+        return when (current) {
+            RotationMode.LANDSCAPE -> RotationMode.PORTRAIT
+            else -> RotationMode.LANDSCAPE
+        }
+    }
+
+    fun flipped(rotation: Int): Int = rotation xor 8
+
     fun modeFromSystem(autoEnabled: Boolean, userRotation: Int): RotationMode {
         if (autoEnabled) {
             return RotationMode.AUTO

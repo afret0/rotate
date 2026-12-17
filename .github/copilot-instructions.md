@@ -10,6 +10,7 @@
 
 ```bash
 export JAVA_HOME=$HOME/Library/Java/JavaVirtualMachines/corretto-21.0.3/Contents/Home
+export ANDROID_HOME=$HOME/Library/Android/sdk
 ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleRelease --console=plain
 ```
 
@@ -21,7 +22,7 @@ export JAVA_HOME=$HOME/Library/Java/JavaVirtualMachines/corretto-21.0.3/Contents
 
 ## 签名与发布契约
 
-- 正式 keystore：`~/.config/rotate-release/rotate-release.keystore`（alias rotate），密码同目录 `keystore-password.txt`；本地 `key.properties` 已 gitignore。CI secrets：`ROTATE_KEYSTORE_BASE64`/`ROTATE_KEY_PASSWORD`/`ROTATE_WEBDAV_URL`（webdav 根，不含 /updates）/`ROTATE_WEBDAV_USER`/`ROTATE_WEBDAV_PASS`，经 gh 注入不回显。
+- 正式 keystore 只存 CI secrets（本机 2026-12-17 实测无 `~/.config/rotate-release/`）：缺 `key.properties` 时 assembleRelease 回退 **debug 签名**，本地包不可交付；交付一律 `gh release download` 取 CI 正式签名包。CI secrets：`ROTATE_KEYSTORE_BASE64`/`ROTATE_KEY_PASSWORD`/`ROTATE_WEBDAV_URL`（webdav 根，不含 /updates）/`ROTATE_WEBDAV_USER`/`ROTATE_WEBDAV_PASS`，经 gh 注入不回显。
 - `~/.config/webdav/webdav.env` 含空行：取值必须 `grep -v '^$'` 后按 1=url 2=user 3=pass（曾按裸行号取到空 user，CI 镜像步静默跳过）。
 - 发布顺序：**WebDAV 先传 → GitHub release**；双端各只留最新 3 版（CI prune）。
 - 镜像布局：`https://webdav.kekeyuyin.com/updates/rotate/<ver>/rotate_<ver>.apk` + 同名 `.sha256` sidecar（dufs `?json` 列举，匿名可读已验证；写需鉴权）。

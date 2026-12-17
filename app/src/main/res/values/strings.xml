@@ -5,7 +5,8 @@
     <string name="mode_landscape">横屏</string>
     <string name="mode_portrait">竖屏</string>
     <string name="tile_grant_hint">去授权</string>
-    <string name="tile_flip_label">翻转方向</string>
+    <string name="tile_rotate_label">rotate 横竖屏</string>
+    <string name="tile_flip_label">rotate 翻转方向</string>
     <string name="tile_flip_auto_hint">锁定后可用</string>
     <string name="update_checking">正在检查更新…</string>
     <string name="update_up_to_date">已是最新版本</string>

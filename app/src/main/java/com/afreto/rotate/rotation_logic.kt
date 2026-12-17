@@ -38,6 +38,16 @@ object RotationLogic {
         return RotationMode.LANDSCAPE
     }
 
+    fun effectiveLast(configured: Int, last: Int?, valid: Set<Int>): Int? {
+        if (last == null || last !in valid) {
+            return null
+        }
+        if (last == configured) {
+            return null
+        }
+        return last
+    }
+
     fun targetRotation(mode: RotationMode, prefs: DirectionPrefs): Int? {
         return when (mode) {
             RotationMode.AUTO -> null

@@ -51,6 +51,17 @@ class RotationLogicTest {
     }
 
     @Test
+    fun effectiveLastFallsBackToConfigured() {
+        assertNull(RotationLogic.effectiveLast(0, null, DirectionPrefs.LANDSCAPE_VALUES))
+        assertNull(RotationLogic.effectiveLast(0, 0, DirectionPrefs.LANDSCAPE_VALUES))
+        assertNull(RotationLogic.effectiveLast(0, 1, DirectionPrefs.LANDSCAPE_VALUES))
+        assertEquals(8, RotationLogic.effectiveLast(0, 8, DirectionPrefs.LANDSCAPE_VALUES))
+        assertEquals(0, RotationLogic.effectiveLast(8, 0, DirectionPrefs.LANDSCAPE_VALUES))
+        assertEquals(9, RotationLogic.effectiveLast(1, 9, DirectionPrefs.PORTRAIT_VALUES))
+        assertNull(RotationLogic.effectiveLast(1, 8, DirectionPrefs.PORTRAIT_VALUES))
+    }
+
+    @Test
     fun defaultDirections() {
         assertEquals(0, DirectionPrefs.DEFAULT.landscape)
         assertEquals(1, DirectionPrefs.DEFAULT.portrait)

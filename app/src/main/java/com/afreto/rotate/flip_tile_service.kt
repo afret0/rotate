@@ -28,17 +28,17 @@ class FlipTileService : TileService() {
             return
         }
         val prefs = PrefsStore(this)
-        val dirs = prefs.directions()
+        val dirs = prefs.effectiveDirections()
         val target = if (mode == RotationMode.LANDSCAPE) {
             val value = RotationLogic.flipped(dirs.landscape)
-            prefs.setLandscape(value)
+            prefs.recordLastLandscape(value)
             value
         } else {
             val value = RotationLogic.flipped(dirs.portrait)
-            prefs.setPortrait(value)
+            prefs.recordLastPortrait(value)
             value
         }
-        controller.apply(mode, prefs.directions())
+        controller.apply(mode, prefs.effectiveDirections())
         ForceLock.reapplyAsync(this)
         Log.i(TAG, "done, 翻转磁贴翻转, mode: $mode, target: $target")
         refresh()
@@ -81,7 +81,7 @@ class FlipTileService : TileService() {
         }
         tile.state = Tile.STATE_ACTIVE
         if (Build.VERSION.SDK_INT >= 29) {
-            val dirs = PrefsStore(this).directions()
+            val dirs = PrefsStore(this).effectiveDirections()
             val value = if (mode == RotationMode.LANDSCAPE) dirs.landscape else dirs.portrait
             tile.subtitle = getString(directionLabel(mode, value))
         }

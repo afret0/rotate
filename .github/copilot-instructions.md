@@ -32,7 +32,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 
 - 系统真源：`Settings.System.ACCELEROMETER_ROTATION`（1=自动）+ `USER_ROTATION`；app 不另存模式，每次从系统读。
 - 方向族：横={0,8}、竖={1,9}；默认 横=0 竖=1（用户确认），反向可设。锁定先写 USER_ROTATION 再关自动。
-- 双磁贴（用户 2026-12-17 确认）：循环磁贴只横↔竖，自动态首按锁横屏；翻转磁贴把当前族标准↔反向（xor 8）并同步写方向设置，自动态 STATE_UNAVAILABLE「锁定后可用」；自动仅 app 内可选。
+- 双磁贴（用户 2026-12-17 确认）：循环磁贴只横↔竖，自动态首按锁横屏；翻转磁贴把当前**生效**方向标准↔反向（xor 8），只记上次、不改方向设置，自动态 STATE_UNAVAILABLE「锁定后可用」；自动仅 app 内可选。方向记忆（1.2.2，用户「记录上一次的方向」）：方向设置=固定默认（仅 app 内改），`last_landscape`/`last_portrait` 记上次使用（翻转磁贴写、app 改设置同步写），锁族时取上次（脏值/与设置相同回落设置），统一出口 `PrefsStore.effectiveDirections()`；app 设置页显示的是默认值而非生效值。磁贴名带 rotate 前缀（2026-12-18 用户找不到翻转磁贴）：`rotate 横竖屏` / `rotate 翻转方向`，manifest label 与运行时 tile.label 同步改。app 内直选排只横屏/竖屏两按钮（与磁贴两态一致，三按钮会被误读成三态循环），自动=提示行右侧独立小按钮（选中高亮）；app 内切模式后同磁贴一样 ForceLock.reapplyAsync。
 - 需 `WRITE_SETTINGS` 特殊授权：未授权磁贴 STATE_UNAVAILABLE+「去授权」，点击拉 MainActivity 授权卡。
 - 磁贴 `startActivityAndCollapse`：API≥34 必须 PendingIntent 重载；<34 走 Intent 重载并 `@Suppress("StartActivityAndCollapseDeprecated")`（lint 把它当 Error）。
 - 强制全局锁定（1.2.0，opt-in 默认关）：夸克等播放器全屏用 `setRequestedOrientation` 请求传感器旋转，**绕过系统旋转锁定**，普通权限拦不住。`force_lock.kt` 经 `IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess` 以 shell 身份跑 `wm set-ignore-orientation-request true/false`（`Shizuku.newProcess` 在 api 13.1.5 是 private，别用；aidl 类经 api 传递依赖可直接编译）：锁定→true、自动→false；onResume（10s 节流）与两磁贴点击后重应用；系统侧 flag 重启即失，Shizuku 就绪后重下发。依赖 `dev.rikka.shizuku:api/provider:13.1.5` + manifest ShizukuProvider（`${applicationId}.shizuku`）。

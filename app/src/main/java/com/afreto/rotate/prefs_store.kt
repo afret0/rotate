@@ -19,6 +19,27 @@ class PrefsStore(context: Context) {
         sp.edit().putInt(KEY_PORTRAIT, value).apply()
     }
 
+    fun effectiveDirections(): DirectionPrefs {
+        val configured = directions()
+        return DirectionPrefs(
+            landscape = RotationLogic.effectiveLast(
+                configured.landscape, lastLandscape(), DirectionPrefs.LANDSCAPE_VALUES) ?: configured.landscape,
+            portrait = RotationLogic.effectiveLast(
+                configured.portrait, lastPortrait(), DirectionPrefs.PORTRAIT_VALUES) ?: configured.portrait)
+    }
+
+    fun lastLandscape(): Int? = if (sp.contains(KEY_LAST_LANDSCAPE)) sp.getInt(KEY_LAST_LANDSCAPE, 0) else null
+
+    fun lastPortrait(): Int? = if (sp.contains(KEY_LAST_PORTRAIT)) sp.getInt(KEY_LAST_PORTRAIT, 0) else null
+
+    fun recordLastLandscape(value: Int) {
+        sp.edit().putInt(KEY_LAST_LANDSCAPE, value).apply()
+    }
+
+    fun recordLastPortrait(value: Int) {
+        sp.edit().putInt(KEY_LAST_PORTRAIT, value).apply()
+    }
+
     fun theme(): String = sp.getString(KEY_THEME, THEME_DARK) ?: THEME_DARK
 
     fun setTheme(value: String) {
@@ -55,6 +76,8 @@ class PrefsStore(context: Context) {
         const val THEME_SYSTEM = "system"
         private const val KEY_LANDSCAPE = "landscape"
         private const val KEY_PORTRAIT = "portrait"
+        private const val KEY_LAST_LANDSCAPE = "last_landscape"
+        private const val KEY_LAST_PORTRAIT = "last_portrait"
         private const val KEY_THEME = "theme"
         private const val KEY_FORCE_LOCK = "force_lock"
         private const val KEY_SKIPPED = "update_skipped"

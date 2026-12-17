@@ -23,7 +23,7 @@ class RotateTileService : TileService() {
             return
         }
         val mode = RotationLogic.nextTileMode(controller.currentMode())
-        controller.apply(mode, PrefsStore(this).directions())
+        controller.apply(mode, PrefsStore(this).effectiveDirections())
         ForceLock.reapplyAsync(this)
         Log.i(TAG, "done, 磁贴切换, mode: $mode")
         refresh()
@@ -46,7 +46,7 @@ class RotateTileService : TileService() {
         val tile = qsTile ?: return
         val controller = RotationController(this)
         tile.icon = Icon.createWithResource(this, R.drawable.ic_tile)
-        tile.label = getString(R.string.app_name)
+        tile.label = getString(R.string.tile_rotate_label)
         if (!controller.canWrite()) {
             tile.state = Tile.STATE_UNAVAILABLE
             if (Build.VERSION.SDK_INT >= 29) {

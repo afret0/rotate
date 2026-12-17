@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var modeBig: TextView
     private lateinit var permissionCard: View
     private lateinit var segMode: LinearLayout
+    private lateinit var autoButton: TextView
     private lateinit var segLandscape: LinearLayout
     private lateinit var segPortrait: LinearLayout
     private lateinit var segTheme: LinearLayout
@@ -53,6 +54,8 @@ class MainActivity : AppCompatActivity() {
         modeBig = findViewById(R.id.mode_big)
         permissionCard = findViewById(R.id.card_permission)
         segMode = findViewById(R.id.seg_mode)
+        autoButton = findViewById(R.id.btn_auto)
+        autoButton.setOnClickListener { selectMode(RotationMode.AUTO) }
         segLandscape = findViewById(R.id.seg_landscape)
         segPortrait = findViewById(R.id.seg_portrait)
         segTheme = findViewById(R.id.seg_theme)
@@ -110,7 +113,14 @@ class MainActivity : AppCompatActivity() {
         permissionCard.visibility = if (granted) View.GONE else View.VISIBLE
         val mode = controller.currentMode()
         modeBig.setText(modeLabel(mode))
-        selectSegment(segMode, mode.ordinal)
+        selectSegment(segMode, when (mode) {
+            RotationMode.LANDSCAPE -> 0
+            RotationMode.PORTRAIT -> 1
+            else -> -1
+        })
+        val autoOn = mode == RotationMode.AUTO
+        autoButton.setBackgroundResource(if (autoOn) R.drawable.bg_btn_brand else R.drawable.bg_btn_ghost)
+        autoButton.setTextColor(ContextCompat.getColor(this, if (autoOn) R.color.on_brand else R.color.brand))
         val dirs = prefs.directions()
         selectSegment(segLandscape, if (dirs.landscape == 8) 1 else 0)
         selectSegment(segPortrait, if (dirs.portrait == 9) 1 else 0)
@@ -200,32 +210,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildModeSegment() {
-        val labels = listOf(R.string.mode_auto, R.string.mode_landscape, R.string.mode_portrait)
-        fillSegment(segMode, labels) { index ->
-            val mode = RotationMode.entries[index]
-            if (!controller.canWrite()) {
-                toast(getString(R.string.permission_needed))
-                return@fillSegment
-            }
-            controller.apply(mode, prefs.directions())
-            refresh()
+        fillSegment(segMode, listOf(R.string.mode_landscape, R.string.mode_portrait)) { index ->
+            selectMode(if (index == 0) RotationMode.LANDSCAPE else RotationMode.PORTRAIT)
         }
+    }
+
+    private fun selectMode(mode: RotationMode) {
+        if (!controller.canWrite()) {
+            toast(getString(R.string.permission_needed))
+            return
+        }
+        controller.apply(mode, prefs.effectiveDirections())
+        ForceLock.reapplyAsync(this)
+        refresh()
     }
 
     private fun buildDirectionSegments() {
         fillSegment(segLandscape, listOf(R.string.dir_landscape_normal, R.string.dir_landscape_reverse)) { index ->
             val value = if (index == 1) 8 else 0
             prefs.setLandscape(value)
+            prefs.recordLastLandscape(value)
             if (controller.currentMode() == RotationMode.LANDSCAPE && controller.canWrite()) {
-                controller.apply(RotationMode.LANDSCAPE, prefs.directions())
+                controller.apply(RotationMode.LANDSCAPE, prefs.effectiveDirections())
             }
             refresh()
         }
         fillSegment(segPortrait, listOf(R.string.dir_portrait_normal, R.string.dir_portrait_reverse)) { index ->
             val value = if (index == 1) 9 else 0
             prefs.setPortrait(value)
+            prefs.recordLastPortrait(value)
             if (controller.currentMode() == RotationMode.PORTRAIT && controller.canWrite()) {
-                controller.apply(RotationMode.PORTRAIT, prefs.directions())
+                controller.apply(RotationMode.PORTRAIT, prefs.effectiveDirections())
             }
             refresh()
         }

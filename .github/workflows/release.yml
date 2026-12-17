@@ -129,7 +129,8 @@ jobs:
             if gh release view "v$VER" >/dev/null 2>&1; then
               gh release upload "v$VER" dist/* --clobber
             else
-              gh release create "v$VER" dist/* --target "$GITHUB_SHA" --title "rotate v$VER" --generate-notes
+              gh release create "v$VER" dist/* --target "$GITHUB_SHA" --title "rotate v$VER" --generate-notes \
+                || gh release create "v$VER" dist/* --target "$GITHUB_SHA" --title "rotate v$VER" --notes "rotate v$VER"
             fi
           }
           create_or_upload || { sleep 15; create_or_upload; }

@@ -24,7 +24,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 
 - 正式 keystore 可能只存 CI secrets（部分机器无 `~/.config/rotate-release/`，2026-12-17 实测）：缺 `key.properties` 时 assembleRelease 回退 **debug 签名**，本地包不可交付；交付一律 `gh release download` 取 CI 正式签名包。CI secrets：`ROTATE_KEYSTORE_BASE64`/`ROTATE_KEY_PASSWORD`/`ROTATE_WEBDAV_URL`（webdav 根，不含 /updates）/`ROTATE_WEBDAV_USER`/`ROTATE_WEBDAV_PASS`，经 gh 注入不回显。
 - `~/.config/webdav/webdav.env` 含空行：取值必须 `grep -v '^$'` 后按 1=url 2=user 3=pass（曾按裸行号取到空 user，CI 镜像步静默跳过）。
-- 发布顺序：**WebDAV 先传 → GitHub release**；双端各只留最新 3 版（CI prune）。`gh release create` 偶发 HTTP 500（2026-12-17 实测）：workflow 已内置 15s 重试，release 已部分创建时改 `gh release upload --clobber`；仍失败就 `gh run rerun <id> --failed`。
+- 发布顺序：**WebDAV 先传 → GitHub release**；双端各只留最新 3 版（CI prune）。`gh release create --generate-notes` 会偶发 HTTP 500（2026-12-17 连续两次实测）：workflow 已内置降级 plain `--notes` + 15s 重试 + 部分创建改 `gh release upload --clobber`；本机 gh token 无 workflow scope，`--target <sha>` 建 tag 会被拒 → 先 `git push origin v<ver>` 再对已有 tag 建 release。仍失败就 `gh run rerun <id> --failed`。
 - 镜像布局：`https://webdav.kekeyuyin.com/updates/rotate/<ver>/rotate_<ver>.apk` + 同名 `.sha256` sidecar（dufs `?json` 列举，匿名可读已验证；写需鉴权）。
 - 应用内更新（`update_checker.kt`/`update_repository.kt`/`update_flow.kt`）：镜像优先、GitHub 兜底；apk 必须带 sha256 sidecar 才认；静默下载（8s connect/30s read）校验 sha256 后才弹安装框；跳过=记版本+删包；30min 复查；FileProvider 安装，禁 DownloadManager。
 

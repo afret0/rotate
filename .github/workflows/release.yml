@@ -125,7 +125,14 @@ jobs:
       - name: Publish GitHub release
         run: |
           sha256sum "dist/rotate_$VER.apk" | awk '{print $1}' > "dist/rotate_$VER.apk.sha256"
-          gh release create "v$VER" dist/* --target "$GITHUB_SHA" --title "rotate v$VER" --generate-notes
+          create_or_upload() {
+            if gh release view "v$VER" >/dev/null 2>&1; then
+              gh release upload "v$VER" dist/* --clobber
+            else
+              gh release create "v$VER" dist/* --target "$GITHUB_SHA" --title "rotate v$VER" --generate-notes
+            fi
+          }
+          create_or_upload || { sleep 15; create_or_upload; }
       - name: Prune GitHub releases to latest 3
         run: |
           gh release list --limit 200 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[3:] | .[].tagName' |
